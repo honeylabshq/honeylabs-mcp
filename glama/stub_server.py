@@ -55,9 +55,9 @@ mcp = FastMCP(
         '- DNS questions, QUIC fingerprints and other UDP: udp_activity_tool. A JA4 starting with q is QUIC.\n'
         '- Logins tried, files handed over: interactive_credentials_tool, interactive_files_tool.\n'
         '\n'
-        "Reading the answers: verdict_key is scanner, tor, malicious, scanning, probing or none, and verdict_why lists the signals that decided it; show the reasons with the label. A recognised research scanner (scanner is non-null) is benign research traffic, whatever its volume. total_events 0 means our sensors did not see it, which says nothing about the address elsewhere. UDP source addresses can be forged and never count against an address. Interactive-session records feed no verdict; cve_lookup_tool and by='cve' count them beside first-contact events and say how (first_contact_events, interactive_requests). Sensor addresses and names are redacted everywhere. Timestamps are UTC.\n"
+        "Reading the answers: verdict_key is scanner, tor, malicious, scanning, probing or none, and verdict_why lists the signals that decided it; show the reasons with the label. A recognised research scanner (scanner is non-null) is benign research traffic, whatever its volume. total_events counts first-contact events only; ioc_lookup_tool also counts an address's sessions with the interactive sensors in its verdict and summarises them under `interactive`, with verdict_basis naming what decided it. total_events 0 with no `interactive` means our sensors did not see it, which says nothing about the address elsewhere. top_attackers_tool, search_events_tool, attack_timeline_tool, asn_enrich_tool and fingerprint_search_tool count TCP first-contact events only; interactive sessions and UDP have their own tools, so their totals are not comparable with a database-wide count. UDP source addresses can be forged and never count against an address. cve_lookup_tool and by='cve' count interactive sessions beside first-contact events and say how (first_contact_events, interactive_requests). Sensor addresses and names are redacted everywhere. Timestamps are UTC.\n"
         '\n'
-        "Limits: since/until spans may not exceed the plan's query window. Each call costs one credit, and tools that return a list cost one credit per row. Plans and limits: https://honeylabs.net/pricing.json. Never loop over addresses in a range or over CVE ids: ioc_lookup_tool takes ranges and top_attackers_tool by='cve' lists CVEs in one call."
+        "Limits: since/until spans may not exceed the plan's query window. One call may read about 150 million events (some 30 days with no filter); a broader call is refused in seconds with the window that would fit, and a filter lets a call cover more days. Each call costs one credit, and tools that return a list cost one credit per row. Plans and limits: https://honeylabs.net/pricing.json. Never loop over addresses in a range or over CVE ids: ioc_lookup_tool takes ranges and top_attackers_tool by='cve' lists CVEs in one call."
     ),
 )
 
@@ -141,20 +141,20 @@ async def _call_or_stub(name: str, arguments: dict) -> Any:
 async def search_events_tool(
     since: str,
     until: str,
-    source_ip: str | None = None,
-    country: str | None = None,
-    asn: str | None = None,
-    dest_port: int | None = None,
-    protocol: str | None = None,
-    app_protocol: str | None = None,
-    http_method: str | None = None,
-    source_domain: str | None = None,
-    request_header: str | None = None,
-    ja4: str | None = None,
-    ja3: str | None = None,
-    akin: str | None = None,
-    has_client_cert: bool | None = None,
-    ip_version: int | None = None,
+    source_ip: Optional[str] = None,
+    country: Optional[str] = None,
+    asn: Optional[str] = None,
+    dest_port: Optional[int] = None,
+    protocol: Optional[str] = None,
+    app_protocol: Optional[str] = None,
+    http_method: Optional[str] = None,
+    source_domain: Optional[str] = None,
+    request_header: Optional[str] = None,
+    ja4: Optional[str] = None,
+    ja3: Optional[str] = None,
+    akin: Optional[str] = None,
+    has_client_cert: Optional[bool] = None,
+    ip_version: Optional[int] = None,
     limit: int = 100,
 ) -> list[dict]:
     """Individual honeypot events with every field, newest first, filtered by source,
@@ -176,6 +176,9 @@ async def search_events_tool(
     fingerprint), akin (exact HTTP request fingerprint such as
     b11cun030_00040014_54d07b6d), has_client_cert (true for clients that presented
     an mTLS certificate), ip_version (4 or 6). limit is 1 to 500, default 100.
+    One answer carries at most about 400 KB of events, so with large rows
+    fewer than limit come back; to read further, call again with until set to
+    the oldest timestamp received.
 
     since and until are ISO-8601 UTC timestamps; the span between them may not
     exceed the query window of the caller's plan (https://honeylabs.net/pricing.json).
@@ -193,9 +196,9 @@ async def top_attackers_tool(
     until: str,
     by: str = 'ip',
     limit: int = 20,
-    country: str | None = None,
-    dest_port: int | None = None,
-    asn: str | None = None,
+    country: Optional[str] = None,
+    dest_port: Optional[int] = None,
+    asn: Optional[str] = None,
 ) -> list[dict]:
     """Ranked leaderboard over a time window: the top source addresses, networks,
     countries, destination ports, user agents, JA4 fingerprints, URL paths, reverse
@@ -212,8 +215,9 @@ async def top_attackers_tool(
     ip). limit is 1 to 100, default 20. Optional filters country (ISO code),
     dest_port and asn ('AS12345'); add one when the window is long, because an
     unfiltered ranking over many days can hit the query memory limit. by='cve'
-    takes no filters and returns value (the CVE id), title, severity,
-    actively_exploited (on the CISA KEV catalogue), kev_date_added and counts.
+    returns value (the CVE id), title, severity, actively_exploited (on the CISA
+    KEV catalogue), kev_date_added and counts; with country, dest_port or asn it
+    ranks the CVEs that slice probed ("which CVEs does AS14593 probe").
     since and until are ISO-8601 UTC, within the plan's query window."""
     return await _call_or_stub("top_attackers_tool", {"since": since, "until": until, "by": by, "limit": limit, "country": country, "dest_port": dest_port, "asn": asn})
 
@@ -243,7 +247,12 @@ async def ioc_lookup_tool(
     research scanner, else null). Report the verdict with its reasons. A high
     count from a recognised scanner is research traffic, not an attack. A single
     address may also carry udp_unverified: UDP traffic that claimed it as source,
-    which can be forged and never counts against it.
+    which can be forged and never counts against it, and `interactive`: the
+    sessions it held with the interactive sensors (logins, commands, exploit
+    attempts). Those sessions count in the verdict, and verdict_basis says which
+    data decided it (first_contact, interactive or combined). total_events counts
+    first-contact events only, so an address can have total_events 0 and still be
+    malicious on its sessions. first_seen and last_seen cover both.
 
     days limits the lookback. Leave it unset for a single address to read every
     retained event. A CIDR or domain defaults to 90 days because neither can use
@@ -279,7 +288,11 @@ async def cve_lookup_tool(
     25) with country, ASN and scanner (name and kind of a recognised research or
     vendor scanner, else null), top networks and countries, exploiter
     fingerprints, sample paths, a daily timeline and `interactive` (what the
-    interactive sensors recorded of the probes).
+    interactive sensors recorded of the probes). first_seen and
+    first_seen_attacker are all-time UTC timestamps, the second from a source
+    that was neither a known scanner nor probing more than sweeper_threshold
+    CVEs that day; sources_split counts the window's addresses as scanners,
+    sweepers and others.
 
     window: 24h, 7d (default), 30d or 90d, and on plans with the full history also
     180d, 365d or all. observed: false with a note means we hold no detection
@@ -320,23 +333,26 @@ async def attack_timeline_tool(
     since: str,
     until: str,
     bucket: str = 'day',
-    filter_protocol: str | None = None,
-    filter_country: str | None = None,
-    filter_dest_port: int | None = None,
+    filter_protocol: Optional[str] = None,
+    filter_country: Optional[str] = None,
+    filter_dest_port: Optional[int] = None,
+    filter_asn: Optional[str] = None,
 ) -> list[dict]:
-    """Event counts over time, in hourly or daily buckets, optionally filtered by
-    protocol, country or destination port.
+    """Event counts over time, in hourly, daily, weekly or monthly buckets,
+    optionally filtered by protocol, country, destination port or network (ASN).
 
     Use for "show the trend this week", "was there a spike on port 22", "how has
     SSH scanning changed over 30 days". Do not use it to find who caused a spike
     (follow up with top_attackers_tool on the same window and filter) or to see
     the events themselves (use search_events_tool).
 
-    bucket: 'hour' or 'day' (default). filter_protocol: 'tls', or '' for raw TCP.
-    filter_country: ISO two-letter code. filter_dest_port: a port number. since
+    bucket: 'hour', 'day' (default), 'week' (starting Monday) or 'month'.
+    filter_protocol: 'tls', or '' for raw TCP. filter_country: ISO two-letter
+    code. filter_dest_port: a port number. filter_asn: a network number such as
+    14593 or AS14593, for "how has this network's activity changed". since
     and until are ISO-8601 UTC within the plan's query window. Counts are raw
     totals from the first-contact sensors."""
-    return await _call_or_stub("attack_timeline_tool", {"since": since, "until": until, "bucket": bucket, "filter_protocol": filter_protocol, "filter_country": filter_country, "filter_dest_port": filter_dest_port})
+    return await _call_or_stub("attack_timeline_tool", {"since": since, "until": until, "bucket": bucket, "filter_protocol": filter_protocol, "filter_country": filter_country, "filter_dest_port": filter_dest_port, "filter_asn": filter_asn})
 
 
 @mcp.tool(title='Profile a network (ASN)', annotations=_READ_ONLY)
@@ -355,8 +371,14 @@ async def asn_enrich_tool(
     network's wider behaviour. To rank networks against each other, use
     top_attackers_tool with by='asn'.
 
-    asn: 'AS12345' or '12345'. since and until are ISO-8601 UTC within the plan's
-    query window."""
+    asn: 'AS12345' or '12345'; or a name fragment such as 'starlink', which
+    returns the registered networks whose name contains it (matches) instead of
+    a profile, so you can find the number first. The profile carries
+    registered_name and network_type from the network registry, also when the
+    network sent nothing in the window. Counts are first-contact events; a
+    network's sessions with the interactive sensors are in
+    interactive_sessions_tool with source='AS12345'. since and until are
+    ISO-8601 UTC within the plan's query window."""
     return await _call_or_stub("asn_enrich_tool", {"asn": asn, "since": since, "until": until})
 
 
@@ -411,10 +433,11 @@ async def fingerprint_population_tool(
     fingerprint: str,
     fp_type: str,
 ) -> dict:
-    """The population behind one client fingerprint over the full retained window:
-    how many source addresses carry it, across how many networks and countries,
-    the ports they hit, the top networks, a sample of addresses, and a read on its
-    shape.
+    """The population behind one client fingerprint over the last 30 days: how
+    many source addresses carry it, across how many networks and countries, the
+    ports they hit, the top networks, a sample of addresses, and a read on its
+    shape. first_seen and last_seen are all-time; every count is the 30 days
+    named in `window`.
 
     Use for "is this JA4 one botnet or a common tool", "how many networks use this
     HASSH", "how concentrated is this fingerprint". The concentration field says
@@ -422,11 +445,11 @@ async def fingerprint_population_tool(
     short burst on one or two ports, a coordinated operation spread thinly on
     purpose), spread (a common client) or mixed; concentrated and dispersed both
     point to one operator. For the individual events, use
-    fingerprint_search_tool with a time window.
+    fingerprint_search_tool with a time window; its counts cover the window you
+    pass, so over six months they are larger than these 30-day ones.
 
     fp_type: 'ja4' (TLS; a QUIC JA4 starting with q is answered from UDP traffic,
-    whose sources can be forged), 'akin' (HTTP request shape) or 'hassh' (SSH).
-    No date range: it reads everything retained."""
+    whose sources can be forged), 'akin' (HTTP request shape) or 'hassh' (SSH)."""
     return await _call_or_stub("fingerprint_population_tool", {"fingerprint": fingerprint, "fp_type": fp_type})
 
 
@@ -472,10 +495,12 @@ async def interactive_credentials_tool(
     sessions, use interactive_sessions_tool.
 
     service: a service name such as ssh-password, telnet-login, mysql-login,
-    rdp-credssp or smb-ntlmssp, or empty for all. source: an address or CIDR, or
-    empty for all. window: 24h, 7d (default) or 30d, capped at the plan's query
-    window. limit: 1 to 200, default 50. These records feed no verdict, and
-    ioc_lookup_tool does not include them."""
+    rdp-credssp or smb-ntlmssp, or empty for all. source: an address, a CIDR, a
+    network such as AS14593, or empty for all. window: 24h, 7d (default) or 30d,
+    capped at the plan's query window. limit: 1 to 200, default 50; rows are the
+    newest first, so on a busy service a small limit covers minutes, while
+    top_pairs and services cover the whole window. ioc_lookup_tool counts logins
+    that got in towards an address's verdict."""
     return await _call_or_stub("interactive_credentials_tool", {"service": service, "source": source, "window": window, "limit": limit})
 
 
@@ -488,17 +513,18 @@ async def interactive_files_tool(
 ) -> dict:
     """Files clients handed to the interactive sensors: uploads, mail attachments,
     published messages and other artifacts, by SHA-256, with name, size, MIME
-    type, the sessions that carried them and the VirusTotal verdict when one is
-    known.
+    type and the sessions that carried them.
 
     Use for "have you seen this hash", "what files did this IP upload", "which
     malware samples reached the honeypots this month". For files referenced by
     URL in exploit payloads rather than delivered in a session, use
     payload_search_tool with the URL or path.
 
-    sha256: one hash, or empty for every file in the window. source: an address
-    or CIDR, or empty. window: 24h, 7d or 30d (default), capped at the plan's
-    query window. limit: 1 to 200, default 50."""
+    sha256: one hash, or empty for every file in the window. source: an address,
+    a CIDR, a network such as AS14593, or empty. window: 24h, 7d or 30d
+    (default), capped at the plan's query window. limit: 1 to 200, default 50.
+    empty_file marks the zero-byte file, which scanners send constantly; it is
+    listed last."""
     return await _call_or_stub("interactive_files_tool", {"sha256": sha256, "source": source, "window": window, "limit": limit})
 
 
@@ -519,8 +545,12 @@ async def interactive_sessions_tool(
     login", "which exploits did it try". For the logins alone, use
     interactive_credentials_tool; for files it delivered, interactive_files_tool.
 
-    source is required: an address or CIDR. window: 24h, 7d (default) or 30d,
-    capped at the plan's query window. limit: 1 to 200, default 50."""
+    source is required: an address, a CIDR or a network such as AS14593. window:
+    24h, 7d (default) or 30d, capped at the plan's query window. limit: 1 to 200,
+    default 50. bittorrent_port marks sessions on ports 6881-6889, which are
+    almost always BitTorrent peers rather than attacks; placeholder_download_urls
+    lists download URLs on a public resolver or loopback address, which serve
+    nothing."""
     return await _call_or_stub("interactive_sessions_tool", {"source": source, "window": window, "limit": limit})
 
 
