@@ -70,20 +70,20 @@ Cline's OAuth flow) works out of the box.
 
 | Tool | What it answers |
 |---|---|
-| `ioc_lookup` | Is this IP / domain known to be probing? Returns our verdict, whether it is a recognised benign scanner, the CVEs it probed, plus ports / paths / fingerprints. |
-| `top_attackers` | Ranked leaderboard of source IPs, ASNs, countries, ports, user-agents, or CVEs (`by='cve'`) over a time window. |
+| `ioc_lookup` | Is this IP / domain known to be probing? Returns our verdict, whether it is a recognised benign scanner, the CVEs it probed, plus ports / paths / fingerprints, and a summary of the sessions the address held with the interactive sensors (`interactive`), which count in the verdict. |
+| `top_attackers` | Ranked leaderboard of source IPs, ASNs, countries, ports, user-agents, or CVEs (`by='cve'`) over a time window. Every ranking takes `country`, `dest_port` and `asn` filters, `by='cve'` included ("which CVEs does AS14593 probe"). |
 | `search_events` | Raw honeypot events matching filters (IP, ASN, country, dest_port, protocol, http_method, ja4/ja3/akin, community_id, has_client_cert). |
-| `attack_timeline` | Hourly / daily attack volume over a window, with protocol / country / port filters. |
-| `asn_enrich` | Full profile for an ASN: total events, unique IPs, top ports, source countries, user-agents, org name. |
+| `attack_timeline` | Hourly, daily, weekly or monthly attack volume over a window, with protocol / country / port / ASN (`filter_asn`) filters. |
+| `asn_enrich` | Full profile for an ASN: total events, unique IPs, top ports, source countries, registered name and network type. Pass a name fragment (`asn='starlink'`) to find the matching network numbers first. |
 | `fingerprint_search` | Search by TLS JA4 / JA3, HTTP Akin or SSH HASSH fingerprint to find shared infrastructure. |
 | `fingerprint_similar` | Request shapes within a few headers of an Akin HTTP fingerprint, what those clients ask for, and the family the token belongs to. |
 | `cve_lookup` | Who is probing a named CVE: severity, KEV status, top probing IPs with ASN and scanner tag, fingerprints, sample paths, daily timeline. |
 | `payload_search` | Substring search across request paths, bodies and headers. Never a CVE id. |
 | `fingerprint_population` | How many addresses and networks carry one fingerprint, and whether it looks like one operation. |
 | `udp_activity` | DNS questions, QUIC client fingerprints and other UDP probes. UDP sources can be forged. |
-| `interactive_credentials` | Logins tried against the interactive sensors, per service. |
-| `interactive_files` | Files clients handed to the interactive sensors, by SHA-256, with the VirusTotal verdict. |
-| `interactive_sessions` | Sessions one address or range held with the interactive sensors. |
+| `interactive_credentials` | Logins tried against the interactive sensors, per service. `source` takes an address, a CIDR or a network (`AS14593`). |
+| `interactive_files` | Files clients handed to the interactive sensors, by SHA-256, with name, size and type. `source` takes an address, a CIDR or a network. |
+| `interactive_sessions` | Sessions one address, range or network (`AS14593`) held with the interactive sensors, with BitTorrent-port sessions and placeholder download hosts flagged. |
 
 Every tool is free to call. Plans differ by how much you can pull, not by
 which tools exist: each row in a response counts as one credit, and a free

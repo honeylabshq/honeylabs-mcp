@@ -8,8 +8,12 @@
 # green on the pull request's head.
 name: Dependabot auto-merge
 
+# pull_request, not pull_request_target: GitHub restricts pull_request_target
+# on public repositories by default since late 2026, and the run failed to
+# start. On a Dependabot pull request the permissions key below may raise the
+# token to what the merge needs.
 on:
-  pull_request_target:
+  pull_request:
     types: [opened, synchronize, reopened]
 
 permissions: {}
