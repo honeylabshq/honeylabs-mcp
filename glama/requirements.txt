@@ -1,2 +1,2 @@
 fastmcp>=4.2.6
-httpx>=0.28.1
+httpx>=0.29.0
