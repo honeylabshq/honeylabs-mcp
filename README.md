@@ -5,8 +5,8 @@ Maintained by [HoneyLabs, honeypot threat intelligence](https://honeylabs.net).
 **Honeypot threat intelligence as MCP tools.** Query 90 days of probe
 data from our honeypot sensor network: IP reputation, scanner
 classification, CVE probing trends, TLS/HTTP/SSH fingerprints (JA4, JA3, Akin,
-HASSH), mTLS client certificates, Community ID flow hashes, and attack
-timelines. Use it straight from Claude, Cursor, Gemini, Cline, or any
+HASSH), mTLS client certificates, UDP probes, sessions with interactive
+sensors, and attack timelines. Use it straight from Claude, Cursor, Gemini, Cline, or any
 other Model Context Protocol client.
 
 - 🌐 **Web:** https://honeylabs.net
@@ -72,7 +72,7 @@ Cline's OAuth flow) works out of the box.
 |---|---|
 | `ioc_lookup` | Is this IP / domain known to be probing? Returns our verdict, whether it is a recognised benign scanner, the CVEs it probed, plus ports / paths / fingerprints, and a summary of the sessions the address held with the interactive sensors (`interactive`), which count in the verdict. |
 | `top_attackers` | Ranked leaderboard of source IPs, ASNs, countries, ports, user-agents, or CVEs (`by='cve'`) over a time window. Every ranking takes `country`, `dest_port` and `asn` filters, `by='cve'` included ("which CVEs does AS14593 probe"). |
-| `search_events` | Raw honeypot events matching filters (IP, ASN, country, dest_port, protocol, http_method, ja4/ja3/akin, community_id, has_client_cert). |
+| `search_events` | Raw honeypot events matching filters (IP, ASN, country, dest_port, protocol, http_method, ja4/ja3/akin, has_client_cert). |
 | `attack_timeline` | Hourly, daily, weekly or monthly attack volume over a window, with protocol / country / port / ASN (`filter_asn`) filters. |
 | `asn_enrich` | Full profile for an ASN: total events, unique IPs, top ports, source countries, registered name and network type. Pass a name fragment (`asn='starlink'`) to find the matching network numbers first. |
 | `fingerprint_search` | Search by TLS JA4 / JA3, HTTP Akin or SSH HASSH fingerprint to find shared infrastructure. |
@@ -96,7 +96,7 @@ server card is at https://mcp.honeylabs.net/mcp/server-card.
 
 ---
 
-## What the data is
+## The data
 
 HoneyLabs runs a fleet of honeypots that get probed by the public
 internet all day. Every probe, meaning every connection, TLS
@@ -113,7 +113,7 @@ database or a third-party reputation feed.
 
 ## Showcase prompts
 
-Things to ask Claude / Cursor / Gemini once HoneyLabs is wired in:
+Things to ask Claude / Cursor / Gemini once HoneyLabs is connected:
 
 - *"Is 80.82.77.202 a known scanner? When was it last seen and what
   does it probe?"*
