@@ -6,9 +6,7 @@
 # scoring; this image satisfies that by registering the same tools with
 # identical names, parameter schemas, and docstrings as production. The
 # tool *implementations* return a stub message pointing the caller at the
-# live endpoint, because the real implementations depend on backend
-# services (ClickHouse, Postgres, Redis behind WireGuard) that aren't
-# available in a sandboxed build.
+# live endpoint.
 #
 # DO NOT use this image for real workloads — install the public MCP
 # endpoint in your MCP client per the README "Install" section.

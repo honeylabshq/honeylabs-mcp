@@ -12,11 +12,10 @@ Two modes:
    from upstream), each tool returns a fixed message pointing the
    caller at the live endpoint. This keeps the schema visible for the
    Glama directory evaluator (which calls with a dummy key for
-   sandboxed startup checks) without leaking the real backend's
-   responses.
+   sandboxed startup checks).
 
 Tool names, titles, annotations, parameter schemas and docstrings are
-generated from production (honeylabs-api/mcp_server/main.py). Glama's Tool Definition
+generated from production. Glama's Tool Definition
 Quality scoring works off those; the bodies below don't affect the
 score, only the runtime behavior in the Glama browser-runner.
 """
